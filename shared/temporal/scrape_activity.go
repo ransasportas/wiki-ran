@@ -3,7 +3,6 @@ package temporal
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"go.temporal.io/sdk/activity"
 	"temporal-wiki/shared/wikipedia"
@@ -14,7 +13,7 @@ type ScrapeActivities struct {
 }
 
 func (a *ScrapeActivities) ScrapeActivity(ctx context.Context, input WikiScanInput) (ScrapeResult, error) {
-	if !isWikipediaURL(input.PageURL) {
+	if !wikipedia.IsWikipediaURL(input.PageURL) {
 		return ScrapeResult{}, newErrNotWikipedia(input.PageURL)
 	}
 
@@ -31,6 +30,3 @@ func (a *ScrapeActivities) ScrapeActivity(ctx context.Context, input WikiScanInp
 	}, nil
 }
 
-func isWikipediaURL(rawURL string) bool {
-	return strings.Contains(rawURL, ".wikipedia.org/")
-}

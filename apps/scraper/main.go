@@ -14,25 +14,31 @@ func main() {
 	defer func() { _ = logger.Sync() }()
 
 	cfg := config.Load()
+	parser := wikipedia.NewParser(cfg.WikipediaTimeout)
 
-	tc, err := client.Dial(client.Options{
-		HostPort:  cfg.TemporalHost,
-		Namespace: cfg.TemporalNamespace,
-	})
+	tc, err := connectTemporal(cfg)
 	if err != nil {
 		logger.Fatal("failed to connect to temporal", zap.Error(err))
 	}
 	defer tc.Close()
 
-	parser := wikipedia.NewParser(cfg.WikipediaTimeout)
+	logger.Info("scraper worker started", zap.String("task_queue", temporalpkg.TaskQueueScrape))
+	if err := runWorker(tc, cfg, &temporalpkg.ScrapeActivities{Parser: parser}); err != nil {
+		logger.Fatal("scraper worker stopped", zap.Error(err))
+	}
+}
 
+func connectTemporal(cfg *config.Config) (client.Client, error) {
+	return client.Dial(client.Options{
+		HostPort:  cfg.TemporalHost,
+		Namespace: cfg.TemporalNamespace,
+	})
+}
+
+func runWorker(tc client.Client, cfg *config.Config, activities *temporalpkg.ScrapeActivities) error {
 	w := worker.New(tc, temporalpkg.TaskQueueScrape, worker.Options{
 		MaxConcurrentActivityExecutionSize: cfg.MaxConcurrentActivities,
 	})
-	w.RegisterActivity(&temporalpkg.ScrapeActivities{Parser: parser})
-
-	logger.Info("scraper worker started", zap.String("task_queue", temporalpkg.TaskQueueScrape))
-	if err := w.Run(worker.InterruptCh()); err != nil {
-		logger.Fatal("scraper worker stopped", zap.Error(err))
-	}
+	w.RegisterActivity(activities)
+	return w.Run(worker.InterruptCh())
 }

@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
-	"strings"
 
 	"github.com/google/uuid"
 	"go.temporal.io/sdk/client"
@@ -14,6 +12,7 @@ import (
 
 	"temporal-wiki/shared/db"
 	temporalpkg "temporal-wiki/shared/temporal"
+	"temporal-wiki/shared/wikipedia"
 )
 
 var (
@@ -37,7 +36,7 @@ func newScanService(database *gorm.DB, tc client.Client, logger *zap.Logger) *Sc
 }
 
 func (s *ScanService) Create(pageURL string) (*db.ScanRequest, error) {
-	if !isWikipediaURL(pageURL) {
+	if !wikipedia.IsWikipediaURL(pageURL) {
 		return nil, ErrInvalidURL
 	}
 
@@ -119,10 +118,3 @@ func (s *ScanService) Ping() error {
 	return sqlDB.Ping()
 }
 
-func isWikipediaURL(rawURL string) bool {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return false
-	}
-	return strings.HasSuffix(u.Hostname(), ".wikipedia.org")
-}

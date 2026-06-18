@@ -89,6 +89,15 @@ func extractHref(z *html.Tokenizer) string {
 	return ""
 }
 
+// IsWikipediaURL returns true if rawURL is a valid Wikipedia domain URL.
+func IsWikipediaURL(rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return false
+	}
+	return strings.HasSuffix(u.Hostname(), ".wikipedia.org")
+}
+
 // isArticleLink returns true for Wikipedia article links like /wiki/Go_(programming_language).
 // It excludes special pages (Special:, Help:, File:, Category:, etc.) by checking for colons.
 func isArticleLink(href string) bool {
