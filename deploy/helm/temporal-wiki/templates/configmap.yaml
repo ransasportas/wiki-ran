@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "temporal-wiki.fullname" . }}-config
+  labels:
+    {{- include "temporal-wiki.labels" . | nindent 4 }}
+data:
+  TEMPORAL_HOST: {{ include "temporal-wiki.temporalAddress" . | quote }}
+  TEMPORAL_NAMESPACE: "default"
+  DB_HOST: {{ printf "%s-postgres" (include "temporal-wiki.fullname" .) | quote }}
+  DB_PORT: "5432"
+  DB_SSLMODE: "disable"

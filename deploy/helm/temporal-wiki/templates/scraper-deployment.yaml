@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "temporal-wiki.fullname" . }}-scraper
+  labels:
+    {{- include "temporal-wiki.labels" . | nindent 4 }}
+    app.kubernetes.io/component: scraper
+spec:
+  replicas: {{ .Values.scraper.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "temporal-wiki.name" . }}
+      app.kubernetes.io/component: scraper
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "temporal-wiki.name" . }}
+        app.kubernetes.io/component: scraper
+    spec:
+      containers:
+        - name: scraper
+          image: "{{ .Values.scraper.image.repository }}:{{ .Values.scraper.image.tag }}"
+          imagePullPolicy: {{ .Values.scraper.image.pullPolicy }}
+          env:
+            - name: TEMPORAL_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "temporal-wiki.fullname" . }}-config
+                  key: TEMPORAL_HOST
+            - name: TEMPORAL_NAMESPACE
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "temporal-wiki.fullname" . }}-config
+                  key: TEMPORAL_NAMESPACE
+            - name: MAX_CONCURRENT_ACTIVITIES
+              value: {{ .Values.scraper.maxConcurrentActivities | quote }}
+            - name: WIKIPEDIA_TIMEOUT
+              value: {{ .Values.scraper.wikipediaTimeout | quote }}
+          resources:
+            {{- toYaml .Values.scraper.resources | nindent 12 }}
+          livenessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "pgrep scraper"]
+            initialDelaySeconds: 15
+            periodSeconds: 30

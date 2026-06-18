@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "temporal-wiki.fullname" . }}-saver
+  labels:
+    {{- include "temporal-wiki.labels" . | nindent 4 }}
+    app.kubernetes.io/component: saver
+spec:
+  replicas: {{ .Values.saver.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "temporal-wiki.name" . }}
+      app.kubernetes.io/component: saver
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "temporal-wiki.name" . }}
+        app.kubernetes.io/component: saver
+    spec:
+      containers:
+        - name: saver
+          image: "{{ .Values.saver.image.repository }}:{{ .Values.saver.image.tag }}"
+          imagePullPolicy: {{ .Values.saver.image.pullPolicy }}
+          env:
+            - name: TEMPORAL_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "temporal-wiki.fullname" . }}-config
+                  key: TEMPORAL_HOST
+            - name: TEMPORAL_NAMESPACE
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "temporal-wiki.fullname" . }}-config
+                  key: TEMPORAL_NAMESPACE
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "temporal-wiki.fullname" . }}-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "temporal-wiki.fullname" . }}-config
+                  key: DB_PORT
+            - name: DB_SSLMODE
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ include "temporal-wiki.fullname" . }}-config
+                  key: DB_SSLMODE
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "temporal-wiki.dbSecretName" . }}
+                  key: user
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "temporal-wiki.dbSecretName" . }}
+                  key: password
+            - name: DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "temporal-wiki.dbSecretName" . }}
+                  key: db
+            - name: MAX_CONCURRENT_ACTIVITIES
+              value: {{ .Values.saver.maxConcurrentActivities | quote }}
+          resources:
+            {{- toYaml .Values.saver.resources | nindent 12 }}
+          livenessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "pgrep saver"]
+            initialDelaySeconds: 15
+            periodSeconds: 30

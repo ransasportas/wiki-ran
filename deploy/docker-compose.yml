@@ -1,0 +1,169 @@
+x-temporal-env: &temporal-env
+  TEMPORAL_HOST: temporal:7233
+  TEMPORAL_NAMESPACE: default
+
+x-db-env: &db-env
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_USER: wiki
+  DB_PASSWORD: wiki
+  DB_NAME: wikidb
+  DB_SSLMODE: disable
+
+services:
+  # ─── Infrastructure ──────────────────────────────────────────────────────────
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: wiki
+      POSTGRES_PASSWORD: wiki
+      POSTGRES_DB: wikidb
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wiki -d wikidb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  temporal:
+    image: temporalio/auto-setup:1.24
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_USER: wiki
+      POSTGRES_PWD: wiki
+      POSTGRES_SEEDS: postgres
+    ports:
+      - "7233:7233"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "tctl", "--address", "temporal:7233", "cluster", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  temporal-ui:
+    image: temporalio/ui:2.30.3
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+    ports:
+      - "8080:8080"
+    depends_on:
+      - temporal
+
+  # ─── Migration (one-shot job) ──────────────────────────────────────────────
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: migrations/Dockerfile
+    environment:
+      <<: *db-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  # ─── Service 1: Scraper (multiple instances) ──────────────────────────────
+
+  scraper-1:
+    build:
+      context: ..
+      dockerfile: apps/scraper/Dockerfile
+    environment:
+      <<: *temporal-env
+      MAX_CONCURRENT_ACTIVITIES: "10"
+      WIKIPEDIA_TIMEOUT: 20s
+    depends_on:
+      temporal:
+        condition: service_healthy
+    restart: unless-stopped
+
+  scraper-2:
+    build:
+      context: ..
+      dockerfile: apps/scraper/Dockerfile
+    environment:
+      <<: *temporal-env
+      MAX_CONCURRENT_ACTIVITIES: "10"
+      WIKIPEDIA_TIMEOUT: 20s
+    depends_on:
+      temporal:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ─── Service 2: Saver (multiple instances) ────────────────────────────────
+
+  saver-1:
+    build:
+      context: ..
+      dockerfile: apps/saver/Dockerfile
+    environment:
+      <<: [*temporal-env, *db-env]
+      MAX_CONCURRENT_ACTIVITIES: "10"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      temporal:
+        condition: service_healthy
+    restart: unless-stopped
+
+  saver-2:
+    build:
+      context: ..
+      dockerfile: apps/saver/Dockerfile
+    environment:
+      <<: [*temporal-env, *db-env]
+      MAX_CONCURRENT_ACTIVITIES: "10"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      temporal:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ─── Manager: REST API + workflow orchestrator (multiple instances) ────────
+
+  manager-1:
+    build:
+      context: ..
+      dockerfile: apps/manager/Dockerfile
+    environment:
+      <<: [*temporal-env, *db-env]
+      LISTEN_ADDR: ":8081"
+      MAX_CONCURRENT_WORKFLOWS: "10"
+    ports:
+      - "8081:8081"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      temporal:
+        condition: service_healthy
+    restart: unless-stopped
+
+  manager-2:
+    build:
+      context: ..
+      dockerfile: apps/manager/Dockerfile
+    environment:
+      <<: [*temporal-env, *db-env]
+      LISTEN_ADDR: ":8082"
+      MAX_CONCURRENT_WORKFLOWS: "10"
+    ports:
+      - "8082:8082"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      temporal:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

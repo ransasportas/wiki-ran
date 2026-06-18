@@ -1,0 +1,108 @@
+# ─── Manager ──────────────────────────────────────────────────────────────────
+manager:
+  replicaCount: 2
+  image:
+    repository: temporal-wiki/manager
+    tag: latest
+    pullPolicy: IfNotPresent
+  listenAddr: ":8081"
+  maxConcurrentWorkflows: 10
+  service:
+    type: ClusterIP
+    port: 8081
+  ingress:
+    enabled: true
+    className: nginx
+    host: wiki-scanner.local
+    tls: []
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  hpa:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 8
+    targetCPUUtilizationPercentage: 70
+
+# ─── Scraper (Service 1) ──────────────────────────────────────────────────────
+scraper:
+  replicaCount: 2
+  image:
+    repository: temporal-wiki/scraper
+    tag: latest
+    pullPolicy: IfNotPresent
+  maxConcurrentActivities: 10
+  wikipediaTimeout: "20s"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  hpa:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+
+# ─── Saver (Service 2) ────────────────────────────────────────────────────────
+saver:
+  replicaCount: 2
+  image:
+    repository: temporal-wiki/saver
+    tag: latest
+    pullPolicy: IfNotPresent
+  maxConcurrentActivities: 10
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  hpa:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 8
+    targetCPUUtilizationPercentage: 70
+
+# ─── Migrate Job ──────────────────────────────────────────────────────────────
+migrate:
+  enabled: true
+  image:
+    repository: temporal-wiki/migrate
+    tag: latest
+    pullPolicy: IfNotPresent
+
+# ─── Postgres ─────────────────────────────────────────────────────────────────
+postgres:
+  enabled: true
+  image: postgres:16-alpine
+  storage: 10Gi
+  storageClassName: standard
+  credentials:
+    user: wiki
+    password: wiki
+    db: wikidb
+
+# ─── Temporal (via subchart) ──────────────────────────────────────────────────
+temporal:
+  enabled: true
+  server:
+    replicaCount: 1
+  admintools:
+    enabled: true
+  web:
+    enabled: true
+  cassandra:
+    enabled: false
+  mysql:
+    enabled: false
+  postgresql:
+    enabled: true
+    postgresqlPassword: temporal
